@@ -1,0 +1,45 @@
+name: A3 GTK release qualification
+on:
+  push:
+    branches: ['qualification/a3-gtk-release']
+    paths: ['.github/workflows/a3-gtk-release.yml', 'qualification/a3/**']
+permissions:
+  contents: read
+concurrency:
+  group: a3-gtk-release
+  cancel-in-progress: true
+jobs:
+  prove:
+    if: github.repository == 'kim0/nsh'
+    runs-on: ubuntu-24.04
+    container: rust:1-trixie
+    timeout-minutes: 45
+    steps:
+      - name: Install isolated GTK 4 and X11 test environment
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y build-essential clang libclang-dev cmake pkg-config libgtk-4-dev at-spi2-core libssl-dev git ca-certificates python3 dbus-daemon xvfb xauth xdotool openbox x11-xserver-utils x11-utils
+          pkg-config --modversion gtk4
+          pkg-config --atleast-version=4.16 gtk4
+      - uses: actions/checkout@v4
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: longbridge/nsh
+          ref: d351740a3b59d770cc17b70b1ea9ac8c35a100c4
+          path: src
+          persist-credentials: false
+      - name: Build and exercise the pinned native backend
+        shell: bash
+        run: |
+          export RUSTUP_TOOLCHAIN="$(cd /tmp && rustup show active-toolchain | cut -d' ' -f1)"
+          export A3_RESULTS="$GITHUB_WORKSPACE/results"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/src"
+          bash driver/qualification/a3/run.sh src driver/qualification/a3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a3-gtk-events
+          path: results/*.log
